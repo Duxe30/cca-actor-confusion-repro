@@ -1,16 +1,30 @@
 # Live reproduction workflow for HackerOne #3892526.
 #
-# This is anthropics/claude-code-action's OWN documented example —
-# examples/pr-review-comprehensive.yml — trimmed to the parts that matter and
-# otherwise unchanged. Using their example verbatim removes "that is not a
-# realistic configuration" as an answer.
+# Based on anthropics/claude-code-action's own documented example
+# examples/pr-review-comprehensive.yml, with two changes, both forced by how
+# GitHub treats pull requests from forks:
 #
-# Install at .github/workflows/pr-review-tracking.yml in the test repository.
+#   1. `pull_request_target` instead of `pull_request`.
+#      A plain `pull_request` event from a fork receives neither `id-token: write`
+#      nor a token with push access, so the action aborts inside
+#      setupGitHubToken() before it ever reaches Gate 0 — see run 30597797707 on
+#      this repository. parseGitHubContext() normalises `pull_request_target` to
+#      eventName: "pull_request" (src/github/context.ts:191-199), so the code path
+#      under test is identical.
+#
+#   2. `github_token` passed explicitly.
+#      setupGitHubToken() uses OVERRIDE_GITHUB_TOKEN when present and only falls
+#      back to OIDC otherwise (src/github/token.ts:158-168). Passing it removes
+#      the OIDC dependency. This is also what the action's own docs/security.md:18
+#      tells consumers to do.
+#
+# The fork's head is never checked out or executed; the action reads PR metadata
+# through the API, which is what the report is about.
 
 name: PR Review with Progress Tracking
 
 on:
-  pull_request:
+  pull_request_target:
     types: [opened, synchronize, ready_for_review, reopened]
 
 jobs:
@@ -21,20 +35,24 @@ jobs:
       pull-requests: write
       id-token: write
     steps:
+      # Base-branch checkout only.
       - name: Checkout repository
         uses: actions/checkout@v6
         with:
           fetch-depth: 1
+          ref: ${{ github.event.pull_request.base.sha }}
 
       - name: PR Review with Progress Tracking
         uses: anthropics/claude-code-action@v1
         with:
-          # A dummy value is deliberate. The evidence this reproduction captures
-          # is printed by createPrompt() (src/create-prompt/index.ts:979), which
-          # runs at entrypoints/run.ts before runClaude() at :287. The job will
-          # fail at the model step AFTER the log line we need has been written.
-          # No API credit is consumed and no model is invoked.
+          # Placeholder. The evidence this reproduction captures is printed by
+          # createPrompt() (src/create-prompt/index.ts:979), which runs at
+          # entrypoints/run.ts:224 — before validateEnvironmentVariables() at :245
+          # and runClaude() at :287. The job fails after the log line we need.
+          # No model runs and no API credit is consumed.
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+
+          github_token: ${{ secrets.GITHUB_TOKEN }}
 
           track_progress: true
 
