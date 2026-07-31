@@ -1,0 +1,49 @@
+# Live reproduction workflow for HackerOne #3892526.
+#
+# This is anthropics/claude-code-action's OWN documented example —
+# examples/pr-review-comprehensive.yml — trimmed to the parts that matter and
+# otherwise unchanged. Using their example verbatim removes "that is not a
+# realistic configuration" as an answer.
+#
+# Install at .github/workflows/pr-review-tracking.yml in the test repository.
+
+name: PR Review with Progress Tracking
+
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+
+jobs:
+  review-with-tracking:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: PR Review with Progress Tracking
+        uses: anthropics/claude-code-action@v1
+        with:
+          # A dummy value is deliberate. The evidence this reproduction captures
+          # is printed by createPrompt() (src/create-prompt/index.ts:979), which
+          # runs at entrypoints/run.ts before runClaude() at :287. The job will
+          # fail at the model step AFTER the log line we need has been written.
+          # No API credit is consumed and no model is invoked.
+          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+
+          track_progress: true
+
+          # The workflow owner's own trusted prompt. Its presence is the point:
+          # the report's claim is that the external author's PR body is appended
+          # as the FINAL user request even when the operator supplied one.
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            Perform a comprehensive code review focusing on code quality,
+            security, and test coverage.
